@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+
+set -e
+
+REPO_DIR="$( cd "$( dirname -- "$0" )" && pwd )"
+cd "$REPO_DIR"
+
+case "$1" in
+
+  t|test|tests)
+    shift
+    clojure -M:test "$@"
+    ;;
+
+  aot)
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    cp src/data_readers.clj "$out/"
+    full=$(clojure -A:test -Spath)
+    jars=$(tr ':' '\n' <<<"$full" | grep -v -E '^(src|test)$' | paste -sd:)
+    java -Dclojure.compile.path="$out" -cp "$full:$out" clojure.main \
+      -e "(run! compile '[dev.erdos.pin-test dev.erdos.run-tests])"
+    java -cp "$jars:$out" clojure.main -m dev.erdos.run-tests
+    ;;
+
+  r|repl)
+    shift
+    clojure -M:repl "$@"
+    ;;
+
+  c|clean)
+    echo "Dropping ._ junk files."
+    find . -name "._*" -delete
+    echo "Dropping .cpcache."
+    rm -Rf ./.cpcache
+    ;;
+
+  *)
+    echo "Usage: $0 {t|test|tests|aot|r|repl|c|clean}"
+    echo ""
+    echo "Commands:"
+    echo "  t, test, tests   Run tests"
+    echo "  aot              Run tests AOT-compiled"
+    echo "  r, repl          Start a REPL"
+    echo "  c, clean         Clean environment"
+    exit 1
+    ;;
+esac
