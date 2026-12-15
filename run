@@ -15,7 +15,7 @@ case "$1" in
   aot)
     out=$(mktemp -d)
     trap 'rm -rf "$out"' EXIT
-    cp src/data_readers.clj "$out/"
+    cp src/data_readers.cljc "$out/"
     full=$(clojure -A:test -Spath)
     jars=$(tr ':' '\n' <<<"$full" | grep -v -E '^(src|test)$' | paste -sd:)
     java -Dclojure.compile.path="$out" -cp "$full:$out" clojure.main \

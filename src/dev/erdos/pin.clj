@@ -55,12 +55,7 @@
   (let [local (with-meta (gensym "pinned") {:tag (or tag 'java.lang.Object)})]
     `(let* [~local ~x] ~local)))
 
-(defmacro pin
-  "Pins a form into a single cached top level definition.
-   Also available as the reader tag #pin."
-  [form]
-  (when-let [caps (seq (captured form (set (keys &env))))]
-    (throw (ex-info "pin form must not reference locals" {:locals caps})))
+(defn- pin-clj [form-meta form]
   (let [fn? (plain-fn-form? form)
         cls (class (eval (if fn? form `(fn [] ~form))))]
     ; cls is captured so that weak ref to its classloader stays available.
@@ -68,10 +63,23 @@
           (toString [_]
             (let [ctor (str "(" (.getName cls) ".)")]
               (if fn? ctor (str "(clojure.core/apply #=" ctor " nil)")))))
-        (tagged (or (:tag (meta &form)) (:tag (meta form)))))))
+        (tagged (or (:tag form-meta) (:tag (meta form)))))))
+
+(defmacro pin
+  "Pins a form into a single cached top level definition.
+   Also available as the reader tag #pin."
+  [form]
+  (if (:ns &env)
+    form ; NOP for CLJS
+    (do
+      (when-let [caps (seq (captured form (set (keys &env))))]
+        (throw (ex-info "pin form must not reference locals" {:locals caps})))
+      (pin-clj (meta &form) form))))
 
 (defmacro pin-lazy [form]
-  (with-meta `@(pin (delay ~form)) (meta form)))
+  (if (:ns &env)
+    form ; NOP for CLJS
+    (with-meta `@(pin (delay ~form)) (meta form))))
 
 (defn pin-reader [form]
   `(pin ~form))
